@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wikifriki</title>
+
+<style>
+:root{
+    --rojo:#8B0000;
+    --azul:#081A3A;
+    --negro:#0B0B0B;
+    --morado:#5A31D6;
+    --texto:#FFFFFF;
+}
+
+*{
+    margin:0;
+    padding:0;
+    box-sizing:border-box;
+    font-family:Arial, Helvetica, sans-serif;
+}
+
+body{
+    background:linear-gradient(135deg,var(--negro),var(--azul));
+    color:var(--texto);
+    min-height:100vh;
+}
+
+header{
+    background:linear-gradient(90deg,var(--rojo),var(--morado));
+    text-align:center;
+    padding:25px;
+    box-shadow:0 0 15px black;
+}
+
+header h1{
+    font-size:3rem;
+}
+
+header p{
+    margin-top:10px;
+}
+
+.search{
+    width:90%;
+    max-width:900px;
+    margin:30px auto;
+    display:flex;
+    gap:10px;
+}
+
+.search input{
+    flex:1;
+    padding:15px;
+    border:none;
+    border-radius:10px;
+    background:#1c1c1c;
+    color:white;
+}
+
+.search select{
+    padding:15px;
+    border:none;
+    border-radius:10px;
+    background:var(--morado);
+    color:white;
+}
+
+.search button{
+    padding:15px 25px;
+    border:none;
+    border-radius:10px;
+    background:var(--rojo);
+    color:white;
+    cursor:pointer;
+}
+
+.search button:hover{
+    opacity:0.8;
+}
+
+#results{
+    width:90%;
+    max-width:1200px;
+    margin:auto;
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(320px,1fr));
+    gap:20px;
+    padding-bottom:40px;
+}
+
+.card{
+    background:rgba(255,255,255,0.05);
+    border-radius:15px;
+    overflow:hidden;
+    border:1px solid rgba(255,255,255,0.1);
+    transition:.3s;
+}
+
+.card:hover{
+    transform:translateY(-5px);
+}
+
+.card img{
+    width:100%;
+    height:450px;
+    object-fit:cover;
+}
+
+.card-content{
+    padding:15px;
+}
+
+.card h2{
+    color:#ff6b6b;
+    margin-bottom:10px;
+}
+
+.loading{
+    text-align:center;
+    margin:20px;
+    font-size:1.2rem;
+}
+</style>
+</head>
+<body>
+
+<header>
+    <h1>🔥 Wikifriki 🔥</h1>
+    <p>Busca animes y personajes</p>
+</header>
+
+<div class="search">
+    <input
+        type="text"
+        id="searchInput"
+        placeholder="Ej: Naruto, Goku, One Piece..."
+    >
+
+    <select id="type">
+        <option value="anime">Anime</option>
+        <option value="character">Personaje</option>
+    </select>
+
+    <button onclick="buscar()">
+        Buscar
+    </button>
+</div>
+
+<div class="loading" id="loading"></div>
+
+<div id="results"></div>
+
+<script>
+
+async function buscar(){
+
+    const texto = document.getElementById("searchInput").value.trim();
+    const tipo = document.getElementById("type").value;
+
+    if(!texto) return;
+
+    const results = document.getElementById("results");
+    const loading = document.getElementById("loading");
+
+    results.innerHTML = "";
+    loading.innerHTML = "🔍 Buscando...";
+
+    try{
+
+        let query;
+
+        if(tipo === "anime"){
+
+            query = `
+            query ($search: String) {
+              Page(page: 1, perPage: 10) {
+                media(search: $search, type: ANIME) {
+                  title {
+                    romaji
+                  }
+                  description
+                  episodes
+                  status
+                  averageScore
+                  coverImage {
+                    extraLarge
+                  }
+                }
+              }
+            }
+            `;
+
+        }else{
+
+            query = `
+            query ($search: String) {
+              Page(page: 1, perPage: 10) {
+                characters(search: $search) {
+                  name {
+                    full
+                  }
+                  description
+                  image {
+                    large
+                  }
+                }
+              }
+            }
+            `;
+        }
+
+        const response = await fetch(
+            "https://graphql.anilist.co",
+            {
+                method:"POST",
+                headers:{
+                    "Content-Type":"application/json",
+                    "Accept":"application/json"
+                },
+                body:JSON.stringify({
+                    query:query,
+                    variables:{
+                        search:texto
+                    }
+                })
+            }
+        );
+
+        const data = await response.json();
+
+        loading.innerHTML = "";
+
+        if(tipo === "anime"){
+
+            const lista = data.data.Page.media;
+
+            lista.forEach(anime => {
+
+                results.innerHTML += `
+                <div class="card">
+                    <img src="${anime.coverImage.extraLarge}">
+                    <div class="card-content">
+                        <h2>${anime.title.romaji}</h2>
+
+                        <p><b>Episodios:</b>
+                        ${anime.episodes || "Desconocido"}</p>
+
+                        <p><b>Estado:</b>
+                        ${anime.status}</p>
+
+                        <p><b>Puntuación:</b>
+                        ${anime.averageScore || "N/A"}</p>
+
+                        <br>
+
+                        <p>
+                        ${(anime.description || "Sin descripción")
+                            .replace(/<[^>]*>/g,"")
+                            .substring(0,400)}
+                        ...
+                        </p>
+                    </div>
+                </div>
+                `;
+            });
+
+        }else{
+
+            const lista = data.data.Page.characters;
+
+            lista.forEach(personaje => {
+
+                results.innerHTML += `
+                <div class="card">
+                    <img src="${personaje.image.large}">
+                    <div class="card-content">
+                        <h2>${personaje.name.full}</h2>
+
+                        <p>
+                        ${(personaje.description || "Sin información")
+                            .replace(/<[^>]*>/g,"")
+                            .substring(0,500)}
+                        ...
+                        </p>
+                    </div>
+                </div>
+                `;
+            });
+
+        }
+
+    }catch(error){
+
+        loading.innerHTML = "";
+
+        results.innerHTML = `
+        <div class="card">
+            <div class="card-content">
+                <h2>Error</h2>
+                <p>${error.message}</p>
+            </div>
+        </div>
+        `;
+
+        console.error(error);
+    }
+}
+
+document.getElementById("searchInput")
+.addEventListener("keydown", e => {
+    if(e.key === "Enter"){
+        buscar();
+    }
+});
+
+</script>
+
+</body>
+</html>
